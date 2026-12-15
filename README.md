@@ -59,12 +59,14 @@ Abra [http://127.0.0.1:8080](http://127.0.0.1:8080). Faça R$ 30 e R$ 20 no cart
 
 | Variável | Uso |
 | :--- | :--- |
-| `DATABASE_URL` | DSN PostgreSQL. Aurora PostgreSQL entra posteriormente, com a configuração TLS e o acesso do ambiente. |
+| `DATABASE_URL` | DSN PostgreSQL. A conexão local tem prioridade quando esta variável é definida. |
+| `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME` | Metadados do Aurora via GitOps Bridge; porta padrão 5432. |
+| `DATABASE_CREDENTIAL_SECRET_ARN` | Referência ao segredo de login do Aurora no Secrets Manager. Não contém a senha. |
 | `S3_BUCKET` | Bucket existente, privado, para os PDFs da aplicação. |
 | `AWS_REGION` | Região AWS usada pelo cliente S3; padrão `us-east-1`. |
 | `S3_ENDPOINT_URL` | Opcional, para o S3 simulado. Deixe ausente ao usar S3 na AWS. |
 
-O runtime usa a cadeia padrão de credenciais do SDK. A identidade futura precisa consultar o bucket para o `/ready` e gravar/ler objetos de fatura sem tornar o bucket público. Não há credenciais AWS nem DSN de produção embutidos na imagem. O procedimento futuro de CD deverá fornecer a identidade da workload, injetar configurações e segredos separadamente e executar a inicialização do schema antes de liberar o tráfego. Esta POC local não implementa autenticação e não deve ser exposta publicamente.
+Sem `DATABASE_URL`, o app usa EKS Pod Identity pela cadeia padrão de credenciais do SDK para carregar usuário e senha do Secrets Manager (cache de 60 segundos em memória) e conectar ao Aurora com hostname e certificado verificados (`sslmode=verify-full`). O [bundle oficial de CAs RDS de us-east-1](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html) acompanha a imagem; a POC não coloca usuário ou senha nos Secrets do Kubernetes. O runtime também usa essa cadeia para acessar o S3. A identidade futura precisa consultar o bucket para o `/ready` e gravar/ler objetos de fatura sem tornar o bucket público. Não há credenciais AWS nem DSN de produção embutidos na imagem. O procedimento futuro de CD deverá fornecer a identidade da workload, injetar configurações e segredos separadamente e executar a inicialização do schema antes de liberar o tráfego. Esta POC local não implementa autenticação e não deve ser exposta publicamente.
 
 ## Build e CI
 
