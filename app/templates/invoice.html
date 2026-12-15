@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Fatura fechada · Cartões e Faturas{% endblock %}
+{% block content %}
+<section class="intro">
+  <p class="eyebrow">FATURA FECHADA</p>
+  <h1>{{ card.label }} · Ciclo {{ '%02d' | format(invoice.cycle) }}</h1>
+  <p>Este é o fechamento do ciclo. Compras novas entram na próxima fatura.</p>
+</section>
+<section class="panel">
+  <h2>Total da fatura</h2>
+  <p class="total">{{ invoice.total | brl }}</p>
+  {% include "purchases.html" %}
+  <div class="buttons">
+    <a class="button" href="{{ url_for('download_invoice', card_id=card.id, cycle=invoice.cycle) }}">Baixar PDF</a>
+    <a href="/?card={{ card.id }}">Voltar ao cartão</a>
+  </div>
+</section>
+{% endblock %}

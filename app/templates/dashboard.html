@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="intro">
+  <p class="eyebrow">BANCO DIGITAL DEMO</p>
+  <h1>Compras e faturas</h1>
+  <p>Escolha um cartão de teste. Registre compras simuladas e feche a fatura para avançar ao próximo ciclo.</p>
+  <nav class="cards" aria-label="Cartões de teste">
+  {% for option in cards %}
+    <a href="/?card={{ option.id }}" {% if option.id == card.id %}aria-current="page"{% endif %}>
+      <strong>{{ option.label }}</strong><span>Ciclo {{ '%02d' | format(option.current_cycle) }}</span>
+    </a>
+  {% endfor %}
+  </nav>
+</section>
+<div class="grid">
+  <section class="panel" aria-labelledby="purchase-title">
+    <h2 id="purchase-title">Nova compra</h2>
+    <p>{{ card.label }} · Compra simulada</p>
+    <form method="post" action="{{ url_for('buy', card_id=card.id) }}">
+      <input type="hidden" name="cycle" value="{{ card.current_cycle }}">
+      <label for="merchant">Estabelecimento</label>
+      <select id="merchant" name="merchant" required>
+      {% for id, name in merchants.items() %}
+        <option value="{{ id }}">{{ name }}</option>
+      {% endfor %}
+      </select>
+      <label for="amount">Valor em reais</label>
+      <input id="amount" name="amount" inputmode="decimal" placeholder="30,00" maxlength="16" required>
+      <button type="submit">Registrar compra</button>
+    </form>
+  </section>
+  <section class="panel" aria-labelledby="current-title">
+    <h2 id="current-title">Fatura aberta</h2>
+    <p>{{ card.label }} · Ciclo {{ '%02d' | format(card.current_cycle) }}</p>
+    <p class="total">{{ total | brl }}</p>
+    {% include "purchases.html" %}
+    {% if purchases %}
+    <form method="post" action="{{ url_for('close_invoice', card_id=card.id) }}">
+      <input type="hidden" name="cycle" value="{{ card.current_cycle }}">
+      <button class="secondary" type="submit">Fechar fatura de teste</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+<section class="panel history" aria-labelledby="history-title">
+  <h2 id="history-title">Histórico de faturas</h2>
+  {% if invoices %}
+  <ul class="transactions">
+    {% for invoice in invoices %}
+      <li><a href="{{ url_for('invoice', card_id=card.id, cycle=invoice.cycle) }}">Ciclo {{ '%02d' | format(invoice.cycle) }}</a>
+          <span>{{ invoice.total | brl }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Este cartão ainda não tem faturas fechadas.</p>
+  {% endif %}
+</section>
+{% endblock %}

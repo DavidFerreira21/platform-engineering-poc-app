@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Cartões e Faturas{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/app.css') }}">
+</head>
+<body>
+  <header class="site-header"><div class="wrap">
+    <a class="brand" href="/">Cartões e Faturas</a>
+    <span class="badge">AMBIENTE DE TESTE</span>
+  </div></header>
+  <main class="wrap">{% block content %}{% endblock %}</main>
+  <footer class="wrap">Banco fictício · Nenhum pagamento real é processado.</footer>
+</body>
+</html>

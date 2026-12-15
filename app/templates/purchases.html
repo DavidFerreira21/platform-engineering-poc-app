@@ -1,0 +1,9 @@
+{% if purchases %}
+<ul class="transactions">
+  {% for purchase in purchases %}
+    <li><span>{{ purchase.merchant }}</span><span>{{ purchase.amount | brl }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nenhuma compra neste ciclo.</p>
+{% endif %}
