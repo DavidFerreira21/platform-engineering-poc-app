@@ -37,7 +37,7 @@ jobs:
       - name: Instalar dependências
         run: python -m pip install -r requirements-dev.txt
       - name: Lint (Ruff)
-        run: ruff check app tests
+        run: ruff check app tests container
       - name: Segurança do código (Bandit)
         run: bandit -q -r app
       - name: Segurança das dependências de runtime (pip-audit)
@@ -77,8 +77,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: version
         run: |
-          version="$(python3 container/image_version.py)"
-          [[ "$version" =~ ^(0|[1-9][0-9]*)[.][1-9][0-9]*$ ]]
+          version="$(python3 container/image_sequence.py)"
+          [[ "$version" =~ ^(0[1-9]|[1-9][0-9]+)$ ]]
           printf 'tag=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Buildx (linux/amd64)
         id: build
@@ -148,12 +148,11 @@ jobs:
             echo "::error::O ID da imagem é diferente do que passou no smoke test."
             exit 1
           fi
-          if [[ ! "$IMAGE_VERSION" =~ ^(0|[1-9][0-9]*)[.][1-9][0-9]*$ ]]; then
+          if [[ ! "$IMAGE_VERSION" =~ ^(0[1-9]|[1-9][0-9]+)$ ]]; then
             echo "::error::Versão da imagem inválida."
             exit 1
           fi
           registry_image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          sha_tag="${registry_image}:sha-${GITHUB_SHA}"
           version_tag="${registry_image}:${IMAGE_VERSION}"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null' EXIT
@@ -174,26 +173,61 @@ jobs:
             fi
           }
 
-          digest="$(manifest_digest "$sha_tag")"
-          version_digest="$(manifest_digest "$version_tag")"
-          if [[ -n "$version_digest" && "$version_digest" != "$digest" ]]; then
-            echo "::error::A versão já aponta para outra imagem. Nenhuma tag foi sobrescrita."
-            exit 1
-          fi
-          if [[ -z "$digest" ]]; then
-            docker tag "$source_image" "$sha_tag"
-            docker push "$sha_tag"
-            digest="$(manifest_digest "$sha_tag")"
+          digest="$(manifest_digest "$version_tag")"
+          if [[ -n "$digest" ]]; then
+            # Reruns não mudam o conteúdo de uma versão já publicada.
+            docker pull "$registry_image@$digest"
+            revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' \
+              "$registry_image@$digest")"
+            if [[ "$revision" != "$GITHUB_SHA" ]]; then
+              echo "::error::A tag já pertence a outro commit. Não será sobrescrita."
+              exit 1
+            fi
+          else
+            docker tag "$source_image" "$version_tag"
+            docker push "$version_tag"
+            digest="$(manifest_digest "$version_tag")"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           fi
-          if [[ -z "$version_digest" ]]; then
-            docker buildx imagetools create --prefer-index=false \
-              --tag "$version_tag" "$registry_image@$digest"
-          fi
-          [[ "$(manifest_digest "$version_tag")" == "$digest" ]]
           {
             printf '### Imagem publicada no GHCR\n\n'
             printf -- '- Versão: `%s`\n' "$version_tag"
-            printf -- '- Tag por commit: `%s`\n' "$sha_tag"
             printf -- '- Referência para consumo: `%s@%s`\n' "$registry_image" "$digest"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  promote_latest:
+    name: Atualizar latest com a maior versão publicada
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: ghcr-latest
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Apontar latest para a versão mais recente
+        env:
+          IMAGE_VERSION: ${{ needs.build.outputs.version }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          newest="$(python3 container/latest_sequence.py)"
+          [[ "$newest" =~ ^(0[1-9]|[1-9][0-9]+)$ ]]
+          registry_image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$registry_image:$newest")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$registry_image:latest" "$registry_image@$digest"
+          [[ "$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$registry_image:latest")" == "$digest" ]]
+          printf 'latest aponta para %s@%s (versão %s)\n' "$registry_image" "$digest" "$newest"
+          printf 'latest aponta para a versão `%s` (`%s`)\n' "$newest" "$digest" >> "$GITHUB_STEP_SUMMARY"

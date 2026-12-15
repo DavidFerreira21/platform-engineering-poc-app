@@ -70,9 +70,8 @@ O runtime usa a cadeia padrão de credenciais do SDK. A identidade futura precis
 
 O [workflow de CI](.github/workflows/ci.yml) instala as dependências, executa lint, testes e verificações de segurança, e faz build da imagem. Um push na `main` que muda código de `app/`, a receita de `container/`, `requirements.txt` ou `.dockerignore` publica a imagem no GHCR após os testes e o smoke test. PRs validam, mas não publicam; mudanças apenas em Markdown não geram imagem.
 
-- **Versão e rastreabilidade:** a mesma imagem tem uma tag numérica (`0.1`, `0.2` etc.) e uma tag `sha-<commit>` em `ghcr.io/davidferreira21/platform-engineering-poc-app`. O resumo do CI mostra o digest para o GitOps.
-- **Próxima série:** altere [`container/version-major.txt`](container/version-major.txt) de `0` para `1` quando quiser abrir a série 1. A primeira imagem será `1.1`. O número à direita avança com os commits relevantes da `main`.
-- **Push agrupado:** o GitHub constrói o commit final do push. Se vários commits chegarem juntos ou se uma execução falhar, pode haver um salto na sequência. Reexecutar o mesmo commit preserva a versão e não sobrescreve uma tag publicada.
+- **Uma única tag por versão:** `01`, `02`, `03`, … em `ghcr.io/davidferreira21/platform-engineering-poc-app`. A tag móvel `latest` aponta para a maior versão numérica publicada. Não há tag por SHA; a revisão Git está nos metadados OCI e o resumo do CI mostra o digest.
+- **Sequência:** o contador avança com os merges da `main` que alteram arquivos de build; Markdown, PRs e reexecuções não avançam. Se um único push transportar vários commits da `main`, só o checkout final é construído e os números intermediários podem não ser publicados. Reexecutar o mesmo commit não sobrescreve a versão.
 - **Deploy separado:** o CI não atualiza a POC central nem implanta a imagem. Use a referência por digest quando chegar a hora do CD.
 
 A [receita da imagem](container/Dockerfile) usa uma base Python slim e executa como usuário sem privilégios. [Google Cloud Buildpacks](https://docs.cloud.google.com/docs/buildpacks/python) são uma alternativa declarativa; aqui o Dockerfile deixa a base, as dependências e o comando de execução fáceis de inspecionar.
